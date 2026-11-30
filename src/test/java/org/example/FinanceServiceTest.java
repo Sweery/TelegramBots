@@ -3,6 +3,7 @@ package org.example;
 import org.example.model.Transaction;
 import org.example.model.TransactionType;
 import org.example.service.FinanceService;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -36,6 +37,17 @@ class FinanceServiceTest {
         }
         service = new FinanceService("jdbc:sqlite:test_finance.db");
         service.initialize();
+    }
+
+    /**
+     * Очистка тестового окружения. Удаляет временный файл базы данных,
+     * чтобы предотвратить засорение репозитория.
+     */
+    @AfterEach
+    void tearDown() {
+        File dbFile = new File("test_finance.db");
+        if (dbFile.exists() && !dbFile.delete())
+            System.err.println("Не удалось удалить временную БД: " + dbFile.getAbsolutePath());
     }
 
     /**
