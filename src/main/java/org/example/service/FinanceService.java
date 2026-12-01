@@ -19,6 +19,7 @@ public class FinanceService {
     private final String dbUrl;
 
     public FinanceService(String dbUrl) {
+
         this.dbUrl = dbUrl;
     }
 
@@ -57,7 +58,7 @@ public class FinanceService {
         String sql = "INSERT INTO transactions(user_id, type, amount, name) VALUES(?, ?, ?, ?)";
         try (Connection conn = DriverManager.getConnection(dbUrl);
              PreparedStatement pstmt = conn.prepareStatement(sql)) {
-            pstmt.setLong(1, transaction.getId());
+            pstmt.setLong(  1, transaction.getId());
             pstmt.setString(2, transaction.getType().name().toLowerCase());
             pstmt.setDouble(3, transaction.getSum());
             pstmt.setString(4, transaction.getName());

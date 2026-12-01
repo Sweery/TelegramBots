@@ -3,6 +3,8 @@ package org.example.core;
 import org.example.model.Transaction;
 import org.example.model.TransactionType;
 import org.example.service.FinanceService;
+import org.example.service.CurrencyService;
+
 
 import java.sql.SQLException;
 import java.util.Arrays;
@@ -14,9 +16,11 @@ import java.util.List;
  */
 public class CommandProcessor {
     private final FinanceService financeService;
+    private final CurrencyService currencyService;
 
-    public CommandProcessor(FinanceService financeService) {
+    public CommandProcessor(FinanceService financeService, CurrencyService currencyService) {
         this.financeService = financeService;
+        this.currencyService = currencyService;
     }
 
     /**
@@ -38,6 +42,7 @@ public class CommandProcessor {
                             "а также получать сводку по бюджету.";
                 case "/help":
                     return "Справка по командам: \n" +
+                            "/rates \n" +
                             "/add_expense <сумма> <название> - добавить трату \n" +
                             "/add_income <сумма> <название> - добавить доход \n" +
                             "/list_expenses - список трат \n" +
@@ -48,6 +53,8 @@ public class CommandProcessor {
                             "/delete_income <ID> - удалить доход \n" +
                             "/edit_expense <ID> <новая сумма> <новое название> - изменить трату \n" +
                             "/edit_income <ID> <новая сумма> <новое название> - изменить доход \n";
+                case "/rates":
+                    return currencyService.getRatesMessage();
                 case "/add_expense":
                     return addTransaction(userId, parts, TransactionType.EXPENSE,
                             "Трата успешно добавлена!");
