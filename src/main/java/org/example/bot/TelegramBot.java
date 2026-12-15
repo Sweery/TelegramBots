@@ -3,8 +3,6 @@ package org.example.bot;
 import org.example.core.CommandProcessor;
 import org.example.service.CurrencyService;
 import org.example.service.FinanceService;
-import org.example.service.CurrencyService;
-
 import org.telegram.telegrambots.bots.TelegramLongPollingBot;
 import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
 import org.telegram.telegrambots.meta.api.objects.Update;
@@ -28,12 +26,12 @@ public class TelegramBot extends TelegramLongPollingBot {
 
     @Override
     public String getBotUsername() {
-        return ("f1rst_java_bot");
+        return System.getenv("BOT_USERNAME");
     }
 
     @Override
     public String getBotToken() {
-        return ("8299465257:AAEbGStiSGhC8koRi8hwgDRfB7fnnhtTFhM");
+        return System.getenv("BOT_TOKEN");
     }
 
     /**

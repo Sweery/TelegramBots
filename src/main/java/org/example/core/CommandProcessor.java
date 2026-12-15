@@ -86,7 +86,7 @@ public class CommandProcessor {
                     return getSum(userId, TransactionType.INCOME,
                             "Сумма ваших доходов: ");
                 case "/convert":
-                    return currencyService.getRatesMessage();
+                    return convertCurrency(parts);
                 case "/rates":
                     return currencyService.getRatesMessage();
                 case "/balance":
