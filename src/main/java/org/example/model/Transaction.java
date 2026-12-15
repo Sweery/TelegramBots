@@ -8,18 +8,21 @@ public class Transaction {
     private long userId;
     private final TransactionType type;
     private double sum;
+    private final String currency;
     private String name;
 
-    public Transaction(TransactionType type, double sum, String name) {
+    public Transaction(TransactionType type, double sum, String currency, String name) {
         this.type = type;
         this.sum = sum;
+        this.currency = currency;
         this.name = name;
     }
 
-    public Transaction(long userId, TransactionType type, double sum, String name) {
+    public Transaction(long userId, TransactionType type, double sum, String currency, String name) {
         this.userId = userId;
         this.type = type;
         this.sum = sum;
+        this.currency = currency;
         this.name = name;
     }
 
@@ -47,6 +50,14 @@ public class Transaction {
         return sum;
     }
 
+    /**
+     * Возврат валюты
+     *
+     * @return валюта
+     */
+    public String getCurrency() {
+        return currency;
+    }
     /**
      * Возврат названия
      * @return название

@@ -1,6 +1,7 @@
 package org.example.bot;
 
 import org.example.core.CommandProcessor;
+import org.example.service.CurrencyService;
 import org.example.service.FinanceService;
 
 import org.telegram.telegrambots.bots.TelegramLongPollingBot;
@@ -19,7 +20,8 @@ public class TelegramBot extends TelegramLongPollingBot {
     public TelegramBot() {
         FinanceService financeService = new FinanceService("jdbc:sqlite:finance_bot.db");
         financeService.initialize();
-        this.commandProcessor = new CommandProcessor(financeService);
+        CurrencyService currencyService = new CurrencyService();
+        this.commandProcessor = new CommandProcessor(financeService, currencyService);
     }
 
     @Override

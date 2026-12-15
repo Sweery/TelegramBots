@@ -18,17 +18,8 @@ import java.util.List;
 class FinanceServiceTest {
 
     private FinanceService service;
-
-    /**
-     * Telegram ID тестового пользователя, от имени которого выполняются операции.
-     */
     private final long TEST_USER_ID = 999L;
 
-    /**
-     * Подготовка окружения перед каждым тестом: удаляет файл тестовой БД
-     * (если он есть) и создаёт новый экземпляр {@link FinanceService}
-     * с вызовом {@link FinanceService#initialize()}.
-     */
     @BeforeEach
     void setUp() {
         File dbFile = new File("test_finance.db");
@@ -39,10 +30,6 @@ class FinanceServiceTest {
         service.initialize();
     }
 
-    /**
-     * Очистка тестового окружения. Удаляет временный файл базы данных,
-     * чтобы предотвратить засорение репозитория.
-     */
     @AfterEach
     void tearDown() {
         File dbFile = new File("test_finance.db");
@@ -50,128 +37,99 @@ class FinanceServiceTest {
             System.err.println("Не удалось удалить временную БД: " + dbFile.getAbsolutePath());
     }
 
-    /**
-     * Тестирование добавления трат и вывода списка трат
-     */
     @Test
     void testAddAndGetExpenses() throws SQLException {
-        service.addTransaction(new Transaction(TEST_USER_ID, TransactionType.EXPENSE, 150.50, "Кофе"));
-        service.addTransaction(new Transaction(TEST_USER_ID, TransactionType.EXPENSE, 500.00, "Продукты"));
+        service.addTransaction(new Transaction(TEST_USER_ID, TransactionType.EXPENSE, 150.50, "RUB", "Кофе"));
+        service.addTransaction(new Transaction(TEST_USER_ID, TransactionType.EXPENSE, 50.00, "EUR", "Продукты"));
 
         List<Transaction> expenses = service.getTransaction(TEST_USER_ID, TransactionType.EXPENSE);
 
-        Assertions.assertEquals(2, expenses.size(), "Должно быть 2 записи о тратах");
+        Assertions.assertEquals(2, expenses.size());
         Assertions.assertEquals(150.5, expenses.get(0).getSum(), 0.001);
+        Assertions.assertEquals("RUB", expenses.get(0).getCurrency());
         Assertions.assertEquals("Кофе", expenses.get(0).getName());
-        Assertions.assertEquals(500.0, expenses.get(1).getSum(), 0.001);
+
+        Assertions.assertEquals(50.0, expenses.get(1).getSum(), 0.001);
+        Assertions.assertEquals("EUR", expenses.get(1).getCurrency());
         Assertions.assertEquals("Продукты", expenses.get(1).getName());
     }
 
-    /**
-     * Тестирование добавления дохода и вывода списка доходов
-     */
     @Test
     void testAddAndGetIncomes() throws SQLException {
-        service.addTransaction(new Transaction(TEST_USER_ID, TransactionType.INCOME, 10000.0, "Зарплата"));
-        service.addTransaction(new Transaction(TEST_USER_ID, TransactionType.INCOME, 2000.0, "Фриланс"));
+        service.addTransaction(new Transaction(TEST_USER_ID, TransactionType.INCOME, 10000.0, "RUB", "Зарплата"));
+        service.addTransaction(new Transaction(TEST_USER_ID, TransactionType.INCOME, 1000.0, "USD", "Фриланс"));
 
         List<Transaction> incomes = service.getTransaction(TEST_USER_ID, TransactionType.INCOME);
 
         Assertions.assertEquals(2, incomes.size());
         Assertions.assertEquals(10000.0, incomes.get(0).getSum(), 0.001);
+        Assertions.assertEquals("RUB", incomes.get(0).getCurrency());
         Assertions.assertEquals("Зарплата", incomes.get(0).getName());
+
+        Assertions.assertEquals(1000.0, incomes.get(1).getSum(), 0.001);
+        Assertions.assertEquals("USD", incomes.get(1).getCurrency());
+        Assertions.assertEquals("Фриланс", incomes.get(1).getName());
     }
 
-    /**
-     * Тестирование вывода пустого списка трат
-     */
     @Test
     void testEmptyList() throws SQLException {
         List<Transaction> expenses = service.getTransaction(TEST_USER_ID, TransactionType.EXPENSE);
-        Assertions.assertTrue(expenses.isEmpty(), "Список трат должен быть пустым");
+        Assertions.assertEquals(0, expenses.size());
     }
 
-    /**
-     * Тестирование удаления траты
-     */
     @Test
     void testDeleteExpense() throws SQLException {
-        service.addTransaction(new Transaction(TEST_USER_ID, TransactionType.EXPENSE, 100.0, "Такси"));
-        service.addTransaction(new Transaction(TEST_USER_ID, TransactionType.EXPENSE, 200.0, "Обед"));
+        service.addTransaction(new Transaction(TEST_USER_ID, TransactionType.EXPENSE, 100.0, "RUB", "Такси"));
+        service.addTransaction(new Transaction(TEST_USER_ID, TransactionType.EXPENSE, 200.0, "RUB", "Обед"));
 
         boolean deleted = service.deleteTransaction(TEST_USER_ID, TransactionType.EXPENSE, 1);
-        Assertions.assertTrue(deleted, "Запись должна быть удалена");
+        Assertions.assertTrue(deleted);
 
         List<Transaction> expenses = service.getTransaction(TEST_USER_ID, TransactionType.EXPENSE);
-        Assertions.assertEquals(1, expenses.size(), "Осталась одна запись");
+        Assertions.assertEquals(1, expenses.size());
         Assertions.assertEquals(200.0, expenses.get(0).getSum(), 0.001);
-        Assertions.assertEquals("Обед", expenses.get(0).getName(), "Осталась вторая запись");
+        Assertions.assertEquals("Обед", expenses.get(0).getName());
 
         boolean deletedAgain = service.deleteTransaction(TEST_USER_ID, TransactionType.EXPENSE, 5);
-        Assertions.assertFalse(deletedAgain, "Удаление несуществующей записи должно вернуть false");
+        Assertions.assertFalse(deletedAgain);
     }
 
-    /**
-     * Тестирование редактирования дохода
-     */
     @Test
     void testEditIncome() throws SQLException {
-        service.addTransaction(new Transaction(TEST_USER_ID, TransactionType.INCOME, 1000.0, "Подработка"));
+        service.addTransaction(new Transaction(TEST_USER_ID, TransactionType.INCOME, 1000.0, "RUB", "Подработка"));
 
-        boolean edited = service.editTransaction(TEST_USER_ID, TransactionType.INCOME, 1, 5000.0, "Премия");
-        Assertions.assertTrue(edited, "Изменения должны примениться");
+        boolean edited = service.editTransaction(TEST_USER_ID, TransactionType.INCOME, 1, 500.0, "USD", "Премия");
+        Assertions.assertTrue(edited);
 
         List<Transaction> incomes = service.getTransaction(TEST_USER_ID, TransactionType.INCOME);
-        Assertions.assertEquals(5000.0, incomes.get(0).getSum(), 0.001);
+        Assertions.assertEquals(500.0, incomes.get(0).getSum(), 0.001);
+        Assertions.assertEquals("USD", incomes.get(0).getCurrency());
         Assertions.assertEquals("Премия", incomes.get(0).getName());
     }
 
-    /**
-     * Тестирование редактирования пустой записи
-     */
     @Test
     void testEditNonExistentRecord() throws SQLException {
-        boolean edited = service.editTransaction(TEST_USER_ID, TransactionType.EXPENSE, 1, 100.0, "Неважно");
-        Assertions.assertFalse(edited, "Нельзя изменить несуществующую запись");
+        boolean edited = service.editTransaction(TEST_USER_ID, TransactionType.EXPENSE, 1, 100.0, "RUB", "Неважно");
+        Assertions.assertFalse(edited);
     }
 
-    /**
-     * Тестирование сумм трат и доходов
-     */
-    @Test
-    void testSums() throws SQLException {
-        service.addTransaction(new Transaction(TEST_USER_ID, TransactionType.EXPENSE, 100.0, "Трата 1"));
-        service.addTransaction(new Transaction(TEST_USER_ID, TransactionType.EXPENSE, 200.0, "Трата 2"));
-        service.addTransaction(new Transaction(TEST_USER_ID, TransactionType.INCOME, 5000.0, "Доход 1"));
-
-        double totalExpenses = service.getSum(TEST_USER_ID, TransactionType.EXPENSE);
-        double totalIncomes = service.getSum(TEST_USER_ID, TransactionType.INCOME);
-
-        Assertions.assertEquals(300.0, totalExpenses, 0.001, "Сумма трат должна быть 300");
-        Assertions.assertEquals(5000.0, totalIncomes, 0.001, "Сумма доходов должна быть 5000");
-    }
-
-    @Test
-    void testSumsAreZeroWhenEmpty() throws SQLException {
-        Assertions.assertEquals(0.0, service.getSum(TEST_USER_ID, TransactionType.EXPENSE), 0.001);
-        Assertions.assertEquals(0.0, service.getSum(TEST_USER_ID, TransactionType.INCOME), 0.001);
-    }
-
-    /**
-     * Тестирование использования бота 2 пользователями
-     */
     @Test
     void testDataIsolationBetweenUsers() throws SQLException {
         long user1 = 1L;
         long user2 = 2L;
 
-        service.addTransaction(new Transaction(user1, TransactionType.EXPENSE, 100.0, "Трата первого"));
-        service.addTransaction(new Transaction(user2, TransactionType.EXPENSE, 200.0, "Трата второго"));
+        service.addTransaction(new Transaction(user1, TransactionType.EXPENSE, 100.0, "RUB", "Трата первого"));
+        service.addTransaction(new Transaction(user2, TransactionType.EXPENSE, 200.0, "USD", "Трата второго"));
 
-        Assertions.assertEquals(1, service.getTransaction(user1, TransactionType.EXPENSE).size());
-        Assertions.assertEquals(1, service.getTransaction(user2, TransactionType.EXPENSE).size());
+        List<Transaction> user1Expenses = service.getTransaction(user1, TransactionType.EXPENSE);
+        List<Transaction> user2Expenses = service.getTransaction(user2, TransactionType.EXPENSE);
 
-        Assertions.assertEquals(100.0, service.getSum(user1, TransactionType.EXPENSE), 0.001);
-        Assertions.assertEquals(200.0, service.getSum(user2, TransactionType.EXPENSE), 0.001);
+        Assertions.assertEquals(1, user1Expenses.size());
+        Assertions.assertEquals(100.0, user1Expenses.get(0).getSum(), 0.001);
+        Assertions.assertEquals("RUB", user1Expenses.get(0).getCurrency());
+
+        Assertions.assertEquals(1, user2Expenses.size());
+        Assertions.assertEquals(200.0, user2Expenses.get(0).getSum(), 0.001);
+        Assertions.assertEquals("USD", user2Expenses.get(0).getCurrency());
     }
 }

@@ -1,6 +1,7 @@
 package org.example;
 
 import org.example.core.CommandProcessor;
+import org.example.service.CurrencyService;
 import org.example.service.FinanceService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
@@ -15,10 +16,8 @@ import java.io.File;
 public class CommandProcessorTest {
     private CommandProcessor processor;
     private FinanceService service;
+    private CurrencyService currencyService;
 
-    /**
-     * Подготовка тестового окружения перед каждым тестом.
-     */
     @BeforeEach
     void setUp() {
         File dbFile = new File("test_command_processor.db");
@@ -27,13 +26,10 @@ public class CommandProcessorTest {
         }
         service = new FinanceService("jdbc:sqlite:test_command_processor.db");
         service.initialize();
-        processor = new CommandProcessor(service);
+        currencyService = new CurrencyService();
+        processor = new CommandProcessor(service, currencyService);
     }
 
-    /**
-     * Очистка тестового окружения. Удаляет временный файл базы данных,
-     * чтобы предотвратить засорение репозитория.
-     */
     @AfterEach
     void tearDown() {
         File dbFile = new File("test_command_processor.db");
@@ -42,67 +38,105 @@ public class CommandProcessorTest {
     }
 
     /**
-     * Проверяет успешное добавление траты.
+     * Проверяет вывод списка курсов валют к RUB.
      */
     @Test
-    void testAddExpense() {
-        String result = processor.process(1L, "/add_expense 300 кофе");
+    void testGetRates() {
+        String result = processor.process(1L, "/rates");
+        Assertions.assertEquals("""
+                Доступные валюты и курс к RUB:
+                USD - 92.5
+                EUR - 100.1
+                CNY - 12.3""", result);
+    }
+
+    /**
+     * Проверяет успешное добавление траты в RUB.
+     */
+    @Test
+    void testAddExpenseRub() {
+        String result = processor.process(1L, "/add_expense 300 RUB кофе");
         Assertions.assertEquals("Трата успешно добавлена!", result);
         String list = processor.process(1L, "/list_expenses");
-        Assertions.assertTrue(list.contains("300.0 - кофе"),
-                "После добавления трата должна быть в списке, получено: " + list);
+        Assertions.assertEquals("Ваши траты: \n1) 300 RUB — кофе (300.00 RUB)\n", list);
     }
 
     /**
-     * Проверяет успешное добавление дохода.
+     * Проверяет успешное добавление траты в иностранной валюте.
      */
     @Test
-    void testAddIncome() {
-        String result = processor.process(1L, "/add_income 100000 зарплата");
-        Assertions.assertEquals("Доход успешно добавлен!", result);
-        String list = processor.process(1L, "/list_incomes");
-        Assertions.assertTrue(list.contains("100000.0 - зарплата"),
-                "После добавления доход должен быть в списке, получено: " + list);
+    void testAddExpenseForeignCurrency() {
+        String result = processor.process(1L, "/add_expense 50 EUR продукты");
+        Assertions.assertEquals("Трата успешно добавлена! Эквивалент в RUB: 5005.00", result);
     }
 
     /**
-     * Проверяет обработку ошибки, если сумма не является числом.
+     * Проверяет успешное добавление дохода в RUB.
+     */
+    @Test
+    void testAddIncomeRub() {
+        String result = processor.process(1L, "/add_income 100000 RUB зарплата");
+        Assertions.assertEquals("Доход успешно добавлен!", result);
+        String list = processor.process(1L, "/list_incomes");
+        Assertions.assertEquals("Ваши доходы: \n1) 100000 RUB — зарплата (100000.00 RUB)\n", list);
+    }
+
+    /**
+     * Проверяет успешное добавление дохода в иностранной валюте.
+     */
+    @Test
+    void testAddIncomeForeignCurrency() {
+        String result = processor.process(1L, "/add_income 1000 USD фриланс");
+        Assertions.assertEquals("Доход успешно добавлен! Эквивалент в RUB: 92500.00", result);
+    }
+
+    /**
+     * Проверяет обработку ошибки при указании неизвестной валюты.
+     */
+    @Test
+    void testAddUnknownCurrency() {
+        String result = processor.process(1L, "/add_expense 100 TBD такси");
+        Assertions.assertEquals("Ошибка. Валюта не определена.", result);
+    }
+
+    /**
+     * Проверяет обработку ошибки, если сумма траты не является числом.
      */
     @Test
     void testAddExpenseBadSum() {
-        String result = processor.process(1L, "/add_expense кофе 300");
+        String result = processor.process(1L, "/add_expense кофе RUB 300");
         Assertions.assertEquals("Ошибка. Сумма должна быть числом.", result);
     }
 
     /**
-     * Проверяет обработку ошибки, если сумма не является числом.
+     * Проверяет обработку ошибки, если сумма дохода не является числом.
      */
     @Test
     void testAddIncomeBadSum() {
-        String result = processor.process(1L, "/add_income зарплата зарплата");
+        String result = processor.process(1L, "/add_income зарплата RUB зарплата");
         Assertions.assertEquals("Ошибка. Сумма должна быть числом.", result);
     }
 
     /**
-     * Проверяет обработку ошибки, если сумма отрицательная.
+     * Проверяет обработку ошибки, если сумма траты отрицательная.
      */
     @Test
     void testAddExpenseMinusSum() {
-        String result = processor.process(1L, "/add_expense -50 штраф");
+        String result = processor.process(1L, "/add_expense -50 RUB штраф");
         Assertions.assertEquals("Ошибка. Сумма должна быть больше нуля.", result);
     }
 
     /**
-     * Проверяет обработку ошибки, если сумма отрицательная.
+     * Проверяет обработку ошибки, если сумма дохода отрицательная.
      */
     @Test
     void testAddIncomeMinusSum() {
-        String result = processor.process(1L, "/add_income -12000 кредит");
+        String result = processor.process(1L, "/add_income -12000 RUB кредит");
         Assertions.assertEquals("Ошибка. Сумма должна быть больше нуля.", result);
     }
 
     /**
-     * Проверяет, что при пустом списке выводится сообщение об отсутствии записей.
+     * Проверяет, что при пустом списке трат выводится сообщение об отсутствии записей.
      */
     @Test
     void testExpenseListEmpty() {
@@ -111,22 +145,23 @@ public class CommandProcessorTest {
     }
 
     /**
-     * Проверяет, что при непустом списке выводится список, в котором есть какие-то траты.
+     * Проверяет вывод непустого списка трат в разных валютах.
      */
     @Test
     void testExpenseListNotEmpty() {
-        processor.process(1L, "/add_expense 300 кофе");
-        processor.process(1L, "/add_expense 5000 продукты на неделю");
+        processor.process(1L, "/add_expense 300 RUB кофе");
+        processor.process(1L, "/add_expense 50 EUR продукты на неделю");
         String result = processor.process(1L, "/list_expenses");
-        Assertions.assertTrue(result.startsWith("Ваши траты:"));
-        Assertions.assertTrue(result.contains("300.0 - кофе"),
-                "В списке должна быть трата 'кофе', получено: " + result);
-        Assertions.assertTrue(result.contains("5000.0 - продукты на неделю"),
-                "В списке должна быть трата 'продукты на неделю', получено: " + result);
+        Assertions.assertEquals(
+                "Ваши траты: \n" +
+                        "1) 300 RUB — кофе (300.00 RUB)\n" +
+                        "2) 50 EUR — продукты на неделю (5005.00 RUB)\n",
+                result
+        );
     }
 
     /**
-     * Проверяет, что при пустом списке выводится сообщение об отсутствии записей.
+     * Проверяет, что при пустом списке доходов выводится сообщение об отсутствии записей.
      */
     @Test
     void testIncomeListEmpty() {
@@ -135,22 +170,23 @@ public class CommandProcessorTest {
     }
 
     /**
-     * Проверяет, что при непустом списке выводится список, в котором есть какие-то доходы.
+     * Проверяет вывод непустого списка доходов в разных валютах.
      */
     @Test
     void testIncomeListNotEmpty() {
-        processor.process(1L, "/add_income 100000 зарплата");
-        processor.process(1L, "/add_income 40000 фриланс");
+        processor.process(1L, "/add_income 100000 RUB зарплата");
+        processor.process(1L, "/add_income 1000 USD фриланс");
         String result = processor.process(1L, "/list_incomes");
-        Assertions.assertTrue(result.startsWith("Ваши доходы:"));
-        Assertions.assertTrue(result.contains("100000.0 - зарплата"),
-                "В списке должен быть доход 'зарплата', получено: " + result);
-        Assertions.assertTrue(result.contains("40000.0 - фриланс"),
-                "В списке должен быть доход 'фриланс', получено: " + result);
+        Assertions.assertEquals(
+                "Ваши доходы: \n" +
+                        "1) 100000 RUB — зарплата (100000.00 RUB)\n" +
+                        "2) 1000 USD — фриланс (92500.00 RUB)\n",
+                result
+        );
     }
 
     /**
-     * Проверяет обработку ошибки при удалении записи с несуществующим ID.
+     * Проверяет обработку ошибки при удалении траты с несуществующим ID.
      */
     @Test
     void testExpenseDeleteBadId() {
@@ -159,7 +195,7 @@ public class CommandProcessorTest {
     }
 
     /**
-     * Проверяет обработку ошибки при удалении записи с несуществующим ID.
+     * Проверяет обработку ошибки при удалении дохода с несуществующим ID.
      */
     @Test
     void testIncomeDeleteBadId() {
@@ -172,13 +208,12 @@ public class CommandProcessorTest {
      */
     @Test
     void testExpenseDeleteSuccess() {
-        processor.process(1L, "/add_expense 300 кофе");
+        processor.process(1L, "/add_expense 300 RUB кофе");
         String result = processor.process(1L, "/delete_expense 1");
         Assertions.assertEquals("Запись успешно удалена.", result);
 
         String list = processor.process(1L, "/list_expenses");
-        Assertions.assertEquals("Список пуст.", list,
-                "После удаления единственной записи список должен быть пуст, получено: " + list);
+        Assertions.assertEquals("Список пуст.", list);
     }
 
     /**
@@ -186,16 +221,16 @@ public class CommandProcessorTest {
      */
     @Test
     void testIncomeDeleteSuccess() {
-        processor.process(1L, "/add_income 45600 дивиденды");
+        processor.process(1L, "/add_income 45600 RUB дивиденды");
         String result = processor.process(1L, "/delete_income 1");
         Assertions.assertEquals("Запись успешно удалена.", result);
+
         String list = processor.process(1L, "/list_incomes");
-        Assertions.assertEquals("Список пуст.", list,
-                "После удаления единственной записи список должен быть пуст, получено: " + list);
+        Assertions.assertEquals("Список пуст.", list);
     }
 
     /**
-     * Проверяет обработку ошибки при удалении записи траты, если ID не является числом.
+     * Проверяет обработку ошибки при удалении траты, если ID не является числом.
      */
     @Test
     void testExpenseDeleteNoNumberId() {
@@ -204,7 +239,7 @@ public class CommandProcessorTest {
     }
 
     /**
-     * Проверяет обработку ошибки при удалении записи дохода, если ID не является числом.
+     * Проверяет обработку ошибки при удалении дохода, если ID не является числом.
      */
     @Test
     void testIncomeDeleteNoNumberId() {
@@ -213,22 +248,21 @@ public class CommandProcessorTest {
     }
 
     /**
-     * Проверяет обработку ошибки при редактировании записи траты с несуществующим номером.
+     * Проверяет обработку ошибки при редактировании траты с несуществующим номером.
      */
     @Test
     void testExpenseEditBadId() {
-        String result = processor.process(1L, "/edit_expense 999 999 qwerty");
-        Assertions.assertEquals("Ошибка. Записи с таким номером не существует.", result);
+        String result = processor.process(1L, "/edit_expense 999 999 RUB qwerty");
+        Assertions.assertEquals("Ошибка: записи с таким номером не существует.", result);
     }
 
-
     /**
-     * Проверяет обработку ошибки при редактировании записи дохода с несуществующим номером.
+     * Проверяет обработку ошибки при редактировании дохода с несуществующим номером.
      */
     @Test
     void testIncomeEditBadId() {
-        String result = processor.process(1L, "/edit_income 999 999 qwerty");
-        Assertions.assertEquals("Ошибка. Записи с таким номером не существует.", result);
+        String result = processor.process(1L, "/edit_income 999 999 RUB qwerty");
+        Assertions.assertEquals("Ошибка: записи с таким номером не существует.", result);
     }
 
     /**
@@ -236,14 +270,12 @@ public class CommandProcessorTest {
      */
     @Test
     void testExpenseEditSuccess() {
-        processor.process(1L, "/add_expense 150 чай");
-        String result = processor.process(1L, "/edit_expense 1 500 латте");
-        Assertions.assertEquals("Запись успешно отредактирована!", result);
+        processor.process(1L, "/add_expense 150 RUB чай");
+        String result = processor.process(1L, "/edit_expense 1 60 EUR продукты в магазине");
+        Assertions.assertEquals("Запись №1 успешно изменена.", result);
+
         String list = processor.process(1L, "/list_expenses");
-        Assertions.assertTrue(list.contains("500.0 - латте"),
-                "Новая сумма и название должны быть в списке, получено: " + list);
-        Assertions.assertFalse(list.contains("150.0 - чай"),
-                "Старая запись не должна остаться, получено: " + list);
+        Assertions.assertEquals("Ваши траты: \n1) 60 EUR — продукты в магазине (6006.00 RUB)\n", list);
     }
 
     /**
@@ -251,32 +283,30 @@ public class CommandProcessorTest {
      */
     @Test
     void testIncomeEditSuccess() {
-        processor.process(1L, "/add_income 100000 зарплата");
-        String result = processor.process(1L, "/edit_income 1 120000 премия");
-        Assertions.assertEquals("Запись успешно отредактирована!", result);
+        processor.process(1L, "/add_income 100000 RUB зарплата");
+        String result = processor.process(1L, "/edit_income 1 120000 RUB премия");
+        Assertions.assertEquals("Запись №1 успешно изменена.", result);
+
         String list = processor.process(1L, "/list_incomes");
-        Assertions.assertTrue(list.contains("120000.0 - премия"),
-                "Новая сумма и название должны быть в списке, получено: " + list);
-        Assertions.assertFalse(list.contains("100000.0 - зарплата"),
-                "Старая запись не должна остаться, получено: " + list);
+        Assertions.assertEquals("Ваши доходы: \n1) 120000 RUB — премия (120000.00 RUB)\n", list);
     }
 
     /**
-     * Проверяет обработку ошибки при редактировании записи траты с отрицательным ID.
+     * Проверяет обработку ошибки при редактировании траты с отрицательной суммой.
      */
     @Test
     void testExpenseEditMinusSum() {
-        String result1 = processor.process(1L, "/edit_expense 1 -999 qwerty");
-        Assertions.assertEquals("Ошибка. Сумма должна быть больше нуля.", result1);
+        String result = processor.process(1L, "/edit_expense 1 -999 RUB qwerty");
+        Assertions.assertEquals("Ошибка: сумма должна быть больше нуля.", result);
     }
 
     /**
-     * Проверяет обработку ошибки при редактировании записи дохода с отрицательным ID.
+     * Проверяет обработку ошибки при редактировании дохода с отрицательной суммой.
      */
     @Test
     void testIncomeEditMinusSum() {
-        String result1 = processor.process(1L, "/edit_income 1 -999 qwerty");
-        Assertions.assertEquals("Ошибка. Сумма должна быть больше нуля.", result1);
+        String result = processor.process(1L, "/edit_income 1 -999 RUB qwerty");
+        Assertions.assertEquals("Ошибка: сумма должна быть больше нуля.", result);
     }
 
     /**
@@ -284,8 +314,8 @@ public class CommandProcessorTest {
      */
     @Test
     void testExpenseEditNoNumberId() {
-        String result = processor.process(1L, "/edit_expense abc 999 qwerty");
-        Assertions.assertEquals("Ошибка. ID и сумма должны быть числами.", result);
+        String result = processor.process(1L, "/edit_expense abc 999 RUB qwerty");
+        Assertions.assertEquals("Ошибка: номер и сумма должны быть числами.", result);
     }
 
     /**
@@ -293,7 +323,33 @@ public class CommandProcessorTest {
      */
     @Test
     void testIncomeEditNoNumberId() {
-        String result = processor.process(1L, "/edit_income abc 999 qwerty");
-        Assertions.assertEquals("Ошибка. ID и сумма должны быть числами.", result);
+        String result = processor.process(1L, "/edit_income abc 999 RUB qwerty");
+        Assertions.assertEquals("Ошибка: номер и сумма должны быть числами.", result);
+    }
+
+    /**
+     * Проверяет конвертацию валют.
+     */
+    @Test
+    void testConvertCurrency() {
+        String result = processor.process(1L, "/convert 100 USD RUB");
+        Assertions.assertEquals("100.0 USD = 9250.0 RUB (курс 92.5)", result);
+    }
+
+    /**
+     * Проверяет подсчёт суммы трат и общего баланса.
+     */
+    @Test
+    void testSumAndBalance() {
+        processor.process(1L, "/add_expense 300 RUB кофе");
+        processor.process(1L, "/add_income 1000 USD фриланс");
+        processor.process(1L, "/add_expense 60 EUR продукты в магазине");
+        String sumExpenses = processor.process(1L, "/sum_expenses");
+        Assertions.assertEquals("Сумма ваших трат: 6306.00 RUB", sumExpenses);
+        String balance = processor.process(1L, "/balance");
+        Assertions.assertEquals("""
+                Общий баланс: 86194.0 RUB
+                Доходы: 92500.0 RUB
+                Траты: 6306.0 RUB""", balance);
     }
 }
