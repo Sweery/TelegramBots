@@ -1,6 +1,7 @@
 package org.example.bot;
 
 import org.example.core.CommandProcessor;
+import org.example.service.CurrencyService;
 import org.example.service.FinanceService;
 import org.example.service.CurrencyService;
 
