@@ -14,16 +14,27 @@ import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+/**
+ * Сервис для получения курсов валют Центрального банка РФ.
+ * Извлекает курсы USD, EUR и CNY.
+ */
+
 public class CurrencyService {
 
     private final String apiUrl;
     private final DateTimeFormatter dateFormatter;
 
+    /**
+     * Создаёт сервис с URL API ЦБ РФ и форматом даты «dd.MM.yyyy».
+     */
     public CurrencyService() {
         this.apiUrl = "http://www.cbr.ru/scripts/XML_daily.asp";
         this.dateFormatter = DateTimeFormatter.ofPattern("dd.MM.yyyy");
     }
-
+    /**
+     * Собирает сообщение с курсами USD, EUR и CNY на сегодня.
+     * Если сеть или парсер упали, возвращает строку с ошибкой, а не бросает исключение.
+     */
     public String getRatesMessage() {
         StringBuilder message = new StringBuilder();
         message.append("Курсы ЦБ РФ на ").append(LocalDate.now().format(dateFormatter)).append(":\n");
@@ -75,6 +86,10 @@ public class CurrencyService {
         return message.toString();
     }
 
+    /**
+     * Достаёт текст первого тега с таким именем внутри элемента.
+     * Если тега нет — возвращает пустую строку.
+     */
     private String getTagValue(String tagName, Element element) {
         NodeList nodeList = element.getElementsByTagName(tagName);
         if (nodeList != null && nodeList.getLength() > 0) {
