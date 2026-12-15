@@ -9,6 +9,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.io.File;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 
 /**
  * Тесты для проверки корректности обработки команд бота.
@@ -18,6 +20,9 @@ public class CommandProcessorTest {
     private FinanceService service;
     private CurrencyService currencyService;
 
+    /**
+     * Создаёт временную БД, инициализирует сервисы и процессор перед каждым тестом.
+     */
     @BeforeEach
     void setUp() {
         File dbFile = new File("test_command_processor.db");
@@ -26,10 +31,13 @@ public class CommandProcessorTest {
         }
         service = new FinanceService("jdbc:sqlite:test_command_processor.db");
         service.initialize();
-        currencyService = new CurrencyService();
+        currencyService = new CurrencyService(new StuCb());
         processor = new CommandProcessor(service, currencyService);
     }
 
+    /**
+     * Удаляет временную БД после каждого теста.
+     */
     @AfterEach
     void tearDown() {
         File dbFile = new File("test_command_processor.db");
@@ -42,12 +50,13 @@ public class CommandProcessorTest {
      */
     @Test
     void testGetRates() {
-        String result = processor.process(1L, "/rates");
-        Assertions.assertEquals("""
-                Доступные валюты и курс к RUB:
-                USD - 92.5
-                EUR - 100.1
-                CNY - 12.3""", result);
+        DateTimeFormatter formatter = DateTimeFormatter.ofPattern("dd.MM.yyyy");
+        String today = LocalDate.now().format(formatter);
+        String expected = "Курсы ЦБ РФ на " + today + ":\n"
+                + "Доллар США (USD): 92.50 руб.\n"
+                + "Евро (EUR): 100.10 руб.\n"
+                + "Китайский юань (CNY): 12.30 руб.\n";
+        Assertions.assertEquals(expected, processor.process(1L, "/rates"));
     }
 
     /**
@@ -333,7 +342,7 @@ public class CommandProcessorTest {
     @Test
     void testConvertCurrency() {
         String result = processor.process(1L, "/convert 100 USD RUB");
-        Assertions.assertEquals("100.0 USD = 9250.0 RUB (курс 92.5)", result);
+        Assertions.assertEquals("100.0 USD = 9250.00 RUB (курс 92.5000)", result);
     }
 
     /**
@@ -348,8 +357,8 @@ public class CommandProcessorTest {
         Assertions.assertEquals("Сумма ваших трат: 6306.00 RUB", sumExpenses);
         String balance = processor.process(1L, "/balance");
         Assertions.assertEquals("""
-                Общий баланс: 86194.0 RUB
-                Доходы: 92500.0 RUB
-                Траты: 6306.0 RUB""", balance);
+                Общий баланс: 86194.00 RUB
+                Доходы: 92500.00 RUB
+                Траты: 6306.00 RUB""", balance);
     }
 }
