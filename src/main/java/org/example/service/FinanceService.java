@@ -19,6 +19,7 @@ public class FinanceService {
     private final String dbUrl;
 
     public FinanceService(String dbUrl) {
+
         this.dbUrl = dbUrl;
     }
 
@@ -37,6 +38,7 @@ public class FinanceService {
                 user_id INTEGER NOT NULL,
                 type TEXT NOT NULL CHECK(type IN ('income', 'expense')),
                 amount REAL NOT NULL,
+                        currency TEXT NOT NULL DEFAULT 'RUB',
                 name TEXT NOT NULL
             );
         """;
@@ -54,13 +56,14 @@ public class FinanceService {
      * @throws SQLException
      */
     public void addTransaction(Transaction transaction) throws SQLException {
-        String sql = "INSERT INTO transactions(user_id, type, amount, name) VALUES(?, ?, ?, ?)";
+        String sql = "INSERT INTO transactions(user_id, type, amount, currency, name) VALUES(?, ?, ?, ?, ?)";
         try (Connection conn = DriverManager.getConnection(dbUrl);
              PreparedStatement pstmt = conn.prepareStatement(sql)) {
-            pstmt.setLong(1, transaction.getId());
+            pstmt.setLong(  1, transaction.getId());
             pstmt.setString(2, transaction.getType().name().toLowerCase());
             pstmt.setDouble(3, transaction.getSum());
-            pstmt.setString(4, transaction.getName());
+            pstmt.setString(4, transaction.getCurrency());
+            pstmt.setString(5, transaction.getName());
             pstmt.executeUpdate();
         }
     }
@@ -68,11 +71,10 @@ public class FinanceService {
     /**
      * Функция вывода списка трат
      * @param userId телеграм id пользователя
-     * @return
      * @throws SQLException
      */
     public List<Transaction> getTransaction(long userId, TransactionType type) throws SQLException {
-        String sql = "SELECT amount, name FROM transactions WHERE user_id = ? AND type = ? ORDER BY id ASC";
+        String sql = "SELECT amount, currency, name FROM transactions WHERE user_id = ? AND type = ? ORDER BY id ASC";
         List<Transaction> list = new ArrayList<>();
         try (Connection conn = DriverManager.getConnection(dbUrl);
              PreparedStatement pstmt = conn.prepareStatement(sql)) {
@@ -84,6 +86,7 @@ public class FinanceService {
                             userId,
                             type,
                             rs.getDouble("amount"),
+                            rs.getString("currency"),
                             rs.getString("name")
                     ));
                 }
@@ -96,7 +99,6 @@ public class FinanceService {
      * Функция удаления траты по номеру
      * @param userId телеграм id пользователя
      * @param index номер траты которую нужно удалить
-     * @return
      * @throws SQLException
      */
     public boolean deleteTransaction(long userId, TransactionType type, int index) throws SQLException {
@@ -125,15 +127,14 @@ public class FinanceService {
      * @param index номер изменяемой траты
      * @param newAmount новая сумма траты
      * @param newName новое наименование траты
-     * @return
      * @throws SQLException
      */
-    public boolean editTransaction(long userId, TransactionType type, int index, double newAmount, String newName) throws SQLException {
+    public boolean editTransaction(long userId, TransactionType type, int index, double newAmount, String newCurrency, String newName) throws SQLException {
         if (index < 1)
             return false;
         String sql = """
                 UPDATE transactions 
-                SET amount = ?, name = ? 
+                SET amount = ?, currency = ?, name = ? 
                 WHERE id = (
                     SELECT id FROM transactions 
                     WHERE user_id = ? AND type = ?
@@ -143,10 +144,11 @@ public class FinanceService {
         try (Connection conn = DriverManager.getConnection(dbUrl);
              PreparedStatement pstmt = conn.prepareStatement(sql)) {
             pstmt.setDouble(1, newAmount);
-            pstmt.setString(2, newName);
-            pstmt.setLong(3, userId);
-            pstmt.setString(4, type.name().toLowerCase());
-            pstmt.setInt(5, index - 1);
+            pstmt.setString(2, newCurrency);
+            pstmt.setString(3, newName);
+            pstmt.setLong(4, userId);
+            pstmt.setString(5, type.name().toLowerCase());
+            pstmt.setInt(6, index - 1);
             return pstmt.executeUpdate() > 0;
         }
     }
@@ -154,7 +156,6 @@ public class FinanceService {
     /**
      * Функция вывода суммы всех трат пользователя
      * @param userId телеграм id пользователя
-     * @return
      * @throws SQLException
      */
     public double getSum(long userId, TransactionType type) throws SQLException {

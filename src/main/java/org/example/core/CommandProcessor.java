@@ -2,21 +2,29 @@ package org.example.core;
 
 import org.example.model.Transaction;
 import org.example.model.TransactionType;
+import org.example.service.CurrencyService;
 import org.example.service.FinanceService;
 
 import java.sql.SQLException;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
-
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Класс, содержащий основную логику обработки команд Telegram-бота.
  */
 public class CommandProcessor {
     private final FinanceService financeService;
+    private final CurrencyService currencyService;
+    private final String BASE_CURRENCY = "RUB";
 
-    public CommandProcessor(FinanceService financeService) {
+
+    public CommandProcessor(FinanceService financeService, CurrencyService currencyService) {
         this.financeService = financeService;
+        this.currencyService = currencyService;
     }
 
     /**
@@ -37,17 +45,20 @@ public class CommandProcessor {
                             "С моей помощью ты можешь записывать свои траты и доходы, " +
                             "а также получать сводку по бюджету.";
                 case "/help":
-                    return "Справка по командам: \n" +
-                            "/add_expense <сумма> <название> - добавить трату \n" +
-                            "/add_income <сумма> <название> - добавить доход \n" +
-                            "/list_expenses - список трат \n" +
-                            "/list_incomes - список доходов \n" +
-                            "/sum_expenses - сумма трат \n" +
-                            "/sum_incomes - сумма доходов \n" +
-                            "/delete_expense <ID> - удалить трату \n" +
-                            "/delete_income <ID> - удалить доход \n" +
-                            "/edit_expense <ID> <новая сумма> <новое название> - изменить трату \n" +
-                            "/edit_income <ID> <новая сумма> <новое название> - изменить доход \n";
+                    return "Справка по командам:\n" +
+                            "/add_expense <сумма> <код валюты> <название> — добавить трату\n" +
+                            "/add_income <сумма> <код валюты> <название> — добавить доход\n" +
+                            "/list_expenses — список трат\n" +
+                            "/list_incomes — список доходов\n" +
+                            "/sum_expenses — сумма трат\n" +
+                            "/sum_incomes — сумма доходов\n" +
+                            "/delete_expense <номер> — удалить трату\n" +
+                            "/delete_income <номер> — удалить доход\n" +
+                            "/edit_expense <номер> <новая сумма> <код валюты> <новое название> — изменить трату\n" +
+                            "/edit_income <номер> <новая сумма> <код валюты> <новое название> — изменить доход\n" +
+                            "/convert <сумма> <из валюты> <в валюту> — конвертер валют\n" +
+                            "/rates — курсы валют\n" +
+                            "/balance — общий баланс";
                 case "/add_expense":
                     return addTransaction(userId, parts, TransactionType.EXPENSE,
                             "Трата успешно добавлена!");
@@ -74,12 +85,52 @@ public class CommandProcessor {
                 case "/sum_incomes":
                     return getSum(userId, TransactionType.INCOME,
                             "Сумма ваших доходов: ");
+                case "/convert":
+                    return currencyService.getRatesMessage();
+                case "/rates":
+                    return currencyService.getRatesMessage();
+                case "/balance":
+                    return getBalance(userId);
                 default:
                     return "Неизвестная команда. Введите /help для справки.";
             }
         } catch (Exception e) {
             return "Ошибка выполнения команды. Проверьте введенные данные." + e.getMessage();
         }
+    }
+
+    /**
+     * Извлекает актуальные курсы валют по отношению к базовой валюте (RUB)
+     * из текстового сообщения, возвращаемого сервисом валют.
+     *
+     * @return карта с кодами валют
+     */
+    private Map<String, Double> parseRatesFromApi() {
+        Map<String, Double> rates = new HashMap<>();
+        rates.put(BASE_CURRENCY, 1.0);
+
+        String message = currencyService.getRatesMessage();
+        Pattern pattern = Pattern.compile("\\(([A-Z]{3})\\):\\s*([0-9]+[.,][0-9]+)");
+        Matcher matcher = pattern.matcher(message);
+        while (matcher.find()) {
+            String code = matcher.group(1);
+            double rate = Double.parseDouble(matcher.group(2).replace(",", "."));
+            rates.put(code, rate);
+        }
+        return rates;
+    }
+
+    /**
+     * Конвертирует указанную сумму из одной валюты в другую на основе переданной карты курсов.
+     *
+     * @param amount сумма для конвертации
+     * @param from   код исходной валюты
+     * @param to     код целевой валюты
+     * @param rates  карта актуальных курсов валют по отношению к базовой валюте
+     * @return сконвертированная сумма в целевой валюте
+     */
+    private double convert(double amount, String from, String to, Map<String, Double> rates) {
+        return (amount * rates.get(from)) / rates.get(to);
     }
 
     /**
@@ -91,7 +142,7 @@ public class CommandProcessor {
      * @return сообщение об успехе или текст ошибки
      */
     private String addTransaction(long userId, String[] parts, TransactionType type, String s) throws SQLException {
-        if (parts.length < 3)
+        if (parts.length < 4)
             return "Формат: " + (type == TransactionType.EXPENSE ? "/add_expense" : "/add_income") +
                     " <сумма> <название> ";
         double amount;
@@ -102,9 +153,18 @@ public class CommandProcessor {
         } catch (NumberFormatException e) {
             return "Ошибка. Сумма должна быть числом.";
         }
-        String name = String.join(" ", Arrays.copyOfRange(parts, 2, parts.length));
-        Transaction transaction = new Transaction(userId, type, amount, name);
+        String currency = parts[2].toUpperCase();
+        Map<String, Double> rates = parseRatesFromApi();
+        if (!rates.containsKey(currency))
+            return "Ошибка. Валюта не определена.";
+        String name = String.join(" ", Arrays.copyOfRange(parts, 3, parts.length));
+        Transaction transaction = new Transaction(userId, type, amount, currency, name);
         financeService.addTransaction(transaction);
+        if (!currency.equals(BASE_CURRENCY)) {
+            double inRub = convert(amount, currency, BASE_CURRENCY, rates);
+            String inRubStr = String.format("%.2f", inRub).replace(',', '.');
+            return s + " Эквивалент в RUB: " + inRubStr;
+        }
         return s;
     }
 
@@ -124,12 +184,18 @@ public class CommandProcessor {
         }
         if (list.isEmpty())
             return "Список пуст.";
+        Map<String, Double> rates = parseRatesFromApi();
         StringBuilder str = new StringBuilder(title).append("\n");
         for (int i = 0; i < list.size(); i++) {
             Transaction t = list.get(i);
-            str.append("[ID: ").append(i + 1).append("] ")
-                    .append(t.getSum()).append(" - ")
-                    .append(t.getName()).append("\n");
+            double sum = t.getSum();
+            String amountStr = (sum == (long) sum) ? String.valueOf((long) sum) : String.valueOf(sum);
+            double inRub = convert(sum, t.getCurrency(), BASE_CURRENCY, rates);
+            String inRubStr = String.format("%.2f", inRub).replace(',', '.');
+            str.append(i + 1).append(") ")
+                    .append(amountStr).append(" ").append(t.getCurrency())
+                    .append(" — ").append(t.getName())
+                    .append(" (").append(inRubStr).append(" RUB)\n");
         }
         return str.toString();
     }
@@ -170,29 +236,34 @@ public class CommandProcessor {
      * @return сообщение об успешном изменении или текст ошибки
      */
     private String editTransaction(long userId, String[] parts, TransactionType type) {
-        if (parts.length < 4)
+        if (parts.length < 5)
             return "Формат: " + (type == TransactionType.EXPENSE ? "/edit_expense" : "/edit_income") +
-                    " <номер> <новая сумма> <новое название> ";
+                    " <номер> <новая сумма> <код валюты> <новое название>";
         int id;
         double newAmount;
         try {
             id = Integer.parseInt(parts[1]);
             newAmount = Double.parseDouble(parts[2]);
             if (newAmount <= 0)
-                return "Ошибка. Сумма должна быть больше нуля.";
+                return "Ошибка: сумма должна быть больше нуля.";
         } catch (Exception e) {
-            return "Ошибка. ID и сумма должны быть числами.";
+            return "Ошибка: номер и сумма должны быть числами.";
         }
-        String newName = String.join(" ", Arrays.copyOfRange(parts, 3, parts.length));
+        String newCurrency = parts[3].toUpperCase();
+        Map<String, Double> rates = parseRatesFromApi();
+        if (!rates.containsKey(newCurrency))
+            return "Ошибка: валюта не определена.";
+
+        String newName = String.join(" ", Arrays.copyOfRange(parts, 4, parts.length));
         boolean updated;
         try {
-            updated = financeService.editTransaction(userId, type, id, newAmount, newName);
+            updated = financeService.editTransaction(userId, type, id, newAmount, newCurrency, newName);
         } catch (SQLException e) {
-            return "Ошибка при редактировании записи из базы данных.";
+            return "Ошибка при редактировании записи в базе данных.";
         }
         if (!updated)
-            return "Ошибка. Записи с таким номером не существует.";
-        return "Запись успешно отредактирована!";
+            return "Ошибка: записи с таким номером не существует.";
+        return "Запись №" + id + " успешно изменена.";
     }
 
     /**
@@ -209,22 +280,74 @@ public class CommandProcessor {
         } catch (SQLException e) {
             return "Ошибка при получении данных из базы данных.";
         }
-        double sum;
+        Map<String, Double> rates = parseRatesFromApi();
+        double sum = 0.0;
+        for (Transaction t : list) {
+            sum += convert(t.getSum(), t.getCurrency(), BASE_CURRENCY, rates);
+        }
+        String sumStr = String.format("%.2f", sum).replace(',', '.');
+        return title + sumStr + " " + BASE_CURRENCY;
+    }
+
+    /**
+     * Конвертирует указанную сумму из одной валюты в другую по текущему курсу без сохранения операции в базу данных.
+     *
+     * @param parts массив слов из сообщения пользователя (команда, сумма, исходная валюта, целевая валюта)
+     * @return отформатированная строка с результатом конвертации и курсом или текст ошибки
+     */
+    private String convertCurrency(String[] parts) {
+        if (parts.length < 4)
+            return "Формат: /convert <сумма> <из валюты> <в валюту>";
+        double amount;
         try {
-            sum = financeService.getSum(userId, type);
-        } catch (SQLException e) {
-            return "Ошибка при подсчете суммы в базе данных.";
+            amount = Double.parseDouble(parts[1]);
+            if (amount <= 0)
+                return "Сумма должна быть больше нуля";
+        } catch (Exception e) {
+            return "Сумма должна быть числом.";
         }
-        StringBuilder str = new StringBuilder(title).append(sum).append("\n \n Последние 3 записи: \n");
-        if (list.isEmpty())
-            str.append("Записей нет.");
-        else {
-            int start = Math.max(0, list.size() - 3);
-            for (int i = start; i < list.size(); i++) {
-                Transaction t = list.get(i);
-                str.append(t.getSum()).append(" - ").append(t.getName()).append("\n");
-            }
-        }
+        String from = parts[2].toUpperCase();
+        String to = parts[3].toUpperCase();
+        Map<String, Double> rates = parseRatesFromApi();
+        if (!rates.containsKey(from) || !rates.containsKey(to))
+            return "Ошибка: валюта не определена.";
+        double result = convert(amount, from, to, rates);
+        double rate = convert(1.0, from, to, rates);
+        StringBuilder str = new StringBuilder();
+        str.append(amount).append(" ").append(from).append(" = ").append(result).append(" ")
+                .append(to).append(" (курс ").append(rates).append(")");
         return str.toString();
+    }
+
+    /**
+     * Вычисляет и возвращает общий баланс пользователя в базовой валюте (RUB), а также общие суммы доходов и трат.
+     *
+     * @param userId идентификатор пользователя
+     * @return отформатированная строка с балансом, доходами и тратами или сообщение об ошибке
+     */
+    private String getBalance(long userId) {
+        List<Transaction> incomes;
+        List<Transaction> expenses;
+        try {
+            incomes = financeService.getTransaction(userId, TransactionType.INCOME);
+            expenses = financeService.getTransaction(userId, TransactionType.EXPENSE);
+        } catch (SQLException e) {
+            return "Ошибка при получении данных из базы данных.";
+        }
+        double totalIncome = 0.0;
+        double totalExpense = 0.0;
+        Map<String, Double> rates = parseRatesFromApi();
+        for (Transaction t : incomes) {
+            totalIncome += convert(t.getSum(), t.getCurrency(), BASE_CURRENCY, rates);
+        }
+        for (Transaction t : expenses) {
+            totalExpense += convert(t.getSum(), t.getCurrency(), BASE_CURRENCY, rates);
+        }
+        double balance = totalIncome - totalExpense;
+        StringBuilder sb = new StringBuilder();
+        sb.append("Общий баланс: ").append(balance).append(" RUB\n").append("Доходы: ")
+                .append(totalIncome).append(" RUB\n").append("Траты: ")
+                .append(totalExpense).append(" RUB");
+        return sb.toString();
     }
 }
