@@ -7,11 +7,8 @@ import org.example.service.FinanceService;
 
 import java.sql.SQLException;
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
+import java.util.Locale;
 
 /**
  * Класс, содержащий основную логику обработки команд Telegram-бота.
@@ -19,8 +16,6 @@ import java.util.regex.Pattern;
 public class CommandProcessor {
     private final FinanceService financeService;
     private final CurrencyService currencyService;
-    private final String BASE_CURRENCY = "RUB";
-
 
     public CommandProcessor(FinanceService financeService, CurrencyService currencyService) {
         this.financeService = financeService;
@@ -100,40 +95,6 @@ public class CommandProcessor {
     }
 
     /**
-     * Извлекает актуальные курсы валют по отношению к базовой валюте (RUB)
-     * из текстового сообщения, возвращаемого сервисом валют.
-     *
-     * @return карта с кодами валют
-     */
-    private Map<String, Double> parseRatesFromApi() {
-        Map<String, Double> rates = new HashMap<>();
-        rates.put(BASE_CURRENCY, 1.0);
-
-        String message = currencyService.getRatesMessage();
-        Pattern pattern = Pattern.compile("\\(([A-Z]{3})\\):\\s*([0-9]+[.,][0-9]+)");
-        Matcher matcher = pattern.matcher(message);
-        while (matcher.find()) {
-            String code = matcher.group(1);
-            double rate = Double.parseDouble(matcher.group(2).replace(",", "."));
-            rates.put(code, rate);
-        }
-        return rates;
-    }
-
-    /**
-     * Конвертирует указанную сумму из одной валюты в другую на основе переданной карты курсов.
-     *
-     * @param amount сумма для конвертации
-     * @param from   код исходной валюты
-     * @param to     код целевой валюты
-     * @param rates  карта актуальных курсов валют по отношению к базовой валюте
-     * @return сконвертированная сумма в целевой валюте
-     */
-    private double convert(double amount, String from, String to, Map<String, Double> rates) {
-        return (amount * rates.get(from)) / rates.get(to);
-    }
-
-    /**
      * Обрабатывает добавление новой транзакции
      * @param userId идентификатор пользователя
      * @param parts массив слов из сообщения пользователя
@@ -144,7 +105,7 @@ public class CommandProcessor {
     private String addTransaction(long userId, String[] parts, TransactionType type, String s) throws SQLException {
         if (parts.length < 4)
             return "Формат: " + (type == TransactionType.EXPENSE ? "/add_expense" : "/add_income") +
-                    " <сумма> <название> ";
+                    " <сумма> <код валюты> <название> ";
         double amount;
         try {
             amount = Double.parseDouble(parts[1]);
@@ -154,16 +115,14 @@ public class CommandProcessor {
             return "Ошибка. Сумма должна быть числом.";
         }
         String currency = parts[2].toUpperCase();
-        Map<String, Double> rates = parseRatesFromApi();
-        if (!rates.containsKey(currency))
+        if (!currencyService.isCurrencySupported(currency))
             return "Ошибка. Валюта не определена.";
         String name = String.join(" ", Arrays.copyOfRange(parts, 3, parts.length));
         Transaction transaction = new Transaction(userId, type, amount, currency, name);
         financeService.addTransaction(transaction);
-        if (!currency.equals(BASE_CURRENCY)) {
-            double inRub = convert(amount, currency, BASE_CURRENCY, rates);
-            String inRubStr = String.format("%.2f", inRub).replace(',', '.');
-            return s + " Эквивалент в RUB: " + inRubStr;
+        if (!currency.equals("RUB")) {
+            double inRub = currencyService.convertToRub(amount, currency);
+            return s + " Эквивалент в RUB: " + String.format("%.2f", inRub).replace(',', '.');
         }
         return s;
     }
@@ -184,13 +143,12 @@ public class CommandProcessor {
         }
         if (list.isEmpty())
             return "Список пуст.";
-        Map<String, Double> rates = parseRatesFromApi();
         StringBuilder str = new StringBuilder(title).append("\n");
         for (int i = 0; i < list.size(); i++) {
             Transaction t = list.get(i);
             double sum = t.getSum();
             String amountStr = (sum == (long) sum) ? String.valueOf((long) sum) : String.valueOf(sum);
-            double inRub = convert(sum, t.getCurrency(), BASE_CURRENCY, rates);
+            double inRub = currencyService.convertToRub(sum, t.getCurrency());
             String inRubStr = String.format("%.2f", inRub).replace(',', '.');
             str.append(i + 1).append(") ")
                     .append(amountStr).append(" ").append(t.getCurrency())
@@ -210,7 +168,7 @@ public class CommandProcessor {
     private String deleteTransaction(long userId, String[] parts, TransactionType type) {
         if (parts.length < 2)
             return "Формат: " + (type == TransactionType.EXPENSE ? "/delete_expense" : "/delete_income") +
-                    " <номер> ";
+                    " <номер>   ";
         int id;
         try {
             id = Integer.parseInt(parts[1]);
@@ -250,10 +208,8 @@ public class CommandProcessor {
             return "Ошибка: номер и сумма должны быть числами.";
         }
         String newCurrency = parts[3].toUpperCase();
-        Map<String, Double> rates = parseRatesFromApi();
-        if (!rates.containsKey(newCurrency))
+        if (!currencyService.isCurrencySupported(newCurrency))
             return "Ошибка: валюта не определена.";
-
         String newName = String.join(" ", Arrays.copyOfRange(parts, 4, parts.length));
         boolean updated;
         try {
@@ -280,13 +236,12 @@ public class CommandProcessor {
         } catch (SQLException e) {
             return "Ошибка при получении данных из базы данных.";
         }
-        Map<String, Double> rates = parseRatesFromApi();
         double sum = 0.0;
         for (Transaction t : list) {
-            sum += convert(t.getSum(), t.getCurrency(), BASE_CURRENCY, rates);
+            sum += currencyService.convertToRub(t.getSum(), t.getCurrency());
         }
         String sumStr = String.format("%.2f", sum).replace(',', '.');
-        return title + sumStr + " " + BASE_CURRENCY;
+        return title + sumStr + " " + "RUB";
     }
 
     /**
@@ -308,15 +263,11 @@ public class CommandProcessor {
         }
         String from = parts[2].toUpperCase();
         String to = parts[3].toUpperCase();
-        Map<String, Double> rates = parseRatesFromApi();
-        if (!rates.containsKey(from) || !rates.containsKey(to))
+        if (!currencyService.isCurrencySupported(from) || !currencyService.isCurrencySupported(to))
             return "Ошибка: валюта не определена.";
-        double result = convert(amount, from, to, rates);
-        double rate = convert(1.0, from, to, rates);
-        StringBuilder str = new StringBuilder();
-        str.append(amount).append(" ").append(from).append(" = ").append(result).append(" ")
-                .append(to).append(" (курс ").append(rates).append(")");
-        return str.toString();
+        double result = currencyService.convert(amount, from, to);
+        double rate = currencyService.getRate(from, to);
+        return String.format(Locale.US, "%s %s = %.2f %s (курс %.4f)", amount, from, result, to, rate);
     }
 
     /**
@@ -336,18 +287,14 @@ public class CommandProcessor {
         }
         double totalIncome = 0.0;
         double totalExpense = 0.0;
-        Map<String, Double> rates = parseRatesFromApi();
         for (Transaction t : incomes) {
-            totalIncome += convert(t.getSum(), t.getCurrency(), BASE_CURRENCY, rates);
+            totalIncome += currencyService.convertToRub(t.getSum(), t.getCurrency());
         }
         for (Transaction t : expenses) {
-            totalExpense += convert(t.getSum(), t.getCurrency(), BASE_CURRENCY, rates);
+            totalExpense += currencyService.convertToRub(t.getSum(), t.getCurrency());
         }
         double balance = totalIncome - totalExpense;
-        StringBuilder sb = new StringBuilder();
-        sb.append("Общий баланс: ").append(balance).append(" RUB\n").append("Доходы: ")
-                .append(totalIncome).append(" RUB\n").append("Траты: ")
-                .append(totalExpense).append(" RUB");
-        return sb.toString();
+        return String.format(Locale.US, "Общий баланс: %.2f RUB\nДоходы: %.2f RUB\nТраты: %.2f RUB",
+                balance, totalIncome, totalExpense);
     }
 }

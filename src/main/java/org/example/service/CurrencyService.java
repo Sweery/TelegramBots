@@ -1,100 +1,109 @@
 package org.example.service;
 
-import org.w3c.dom.Document;
-import org.w3c.dom.Element;
-import org.w3c.dom.Node;
-import org.w3c.dom.NodeList;
-
-import javax.xml.parsers.DocumentBuilder;
-import javax.xml.parsers.DocumentBuilderFactory;
-import java.io.InputStream;
-import java.net.URL;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 
 /**
  * Сервис для получения курсов валют Центрального банка РФ.
  * Извлекает курсы USD, EUR и CNY.
  */
-
 public class CurrencyService {
 
-    private final String apiUrl;
+    private final Rates rates;
     private final DateTimeFormatter dateFormatter;
+
+    /**
+     * Создаёт сервис с реальным источником курсов ЦБ РФ.
+     */
+    public CurrencyService() {
+        this(new CbRF());
+    }
 
     /**
      * Создаёт сервис с URL API ЦБ РФ и форматом даты «dd.MM.yyyy».
      */
-    public CurrencyService() {
-        this.apiUrl = "http://www.cbr.ru/scripts/XML_daily.asp";
+    public CurrencyService(Rates rates) {
+        this.rates = rates;
         this.dateFormatter = DateTimeFormatter.ofPattern("dd.MM.yyyy");
     }
+
     /**
-     * Собирает сообщение с курсами USD, EUR и CNY на сегодня.
-     * Если сеть или парсер упали, возвращает строку с ошибкой, а не бросает исключение.
+     * Возвращает актуальные курсы валют к RUB (RUB всегда = 1.0).
+     * @return карта «код валюты → курс к RUB» (RUB всегда = 1.0)
      */
-    public String getRatesMessage() {
-        StringBuilder message = new StringBuilder();
-        message.append("Курсы ЦБ РФ на ").append(LocalDate.now().format(dateFormatter)).append(":\n");
-
-        Map<String, String> targetCurrencies = new LinkedHashMap<>();
-        targetCurrencies.put("USD", "Доллар США");
-        targetCurrencies.put("EUR", "Евро");
-        targetCurrencies.put("CNY", "Китайский юань");
-
-        try {
-            URL url = new URL(apiUrl);
-            try (InputStream is = url.openStream()) {
-                DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
-                DocumentBuilder builder = factory.newDocumentBuilder();
-                Document doc = builder.parse(is);
-                doc.getDocumentElement().normalize();
-
-                NodeList valuteList = doc.getElementsByTagName("Valute");
-                boolean foundAny = false;
-
-                for (int i = 0; i < valuteList.getLength(); i++) {
-                    Node node = valuteList.item(i);
-                    if (node.getNodeType() == Node.ELEMENT_NODE) {
-                        Element element = (Element) node;
-                        String charCode = getTagValue("CharCode", element);
-
-                        if (targetCurrencies.containsKey(charCode)) {
-                            foundAny = true;
-                            int nominal = Integer.parseInt(getTagValue("Nominal", element));
-                            double value = Double.parseDouble(getTagValue("Value", element).replace(",", "."));
-                            double ratePerUnit = value / nominal;
-
-                            message.append(String.format("%s (%s): %.2f руб.\n",
-                                    targetCurrencies.get(charCode), charCode, ratePerUnit));
-                        }
-                    }
-                }
-
-                if (!foundAny) {
-                    return "Не удалось найти нужные валюты в ответе ЦБ РФ.";
-                }
-
-            }
-        } catch (Exception e) {
-            System.err.println("Ошибка получения курсов: " + e.getMessage());
-            return "Ошибка при получении курсов валют. Попробуйте позже.";
-        }
-
-        return message.toString();
+    public Map<String, Double> getRates() {
+        return rates.getRates();
     }
 
     /**
-     * Достаёт текст первого тега с таким именем внутри элемента.
-     * Если тега нет — возвращает пустую строку.
+     * Проверяет, поддерживается ли валюта с указанным кодом.
+     *
+     * @param code код валюты
+     * @return true, если валюта есть в актуальных курсах
      */
-    private String getTagValue(String tagName, Element element) {
-        NodeList nodeList = element.getElementsByTagName(tagName);
-        if (nodeList != null && nodeList.getLength() > 0) {
-            return nodeList.item(0).getTextContent();
+    public boolean isCurrencySupported(String code) {
+        return getRates().containsKey(code.toUpperCase());
+    }
+
+    /**
+     * Конвертирует сумму из одной валюты в другую по актуальным курсам.
+     *
+     * @throws IllegalArgumentException если валюта не поддерживается
+     */
+    public double convert(double amount, String from, String to) {
+        Map<String, Double> rates = getRates();
+        String f = from.toUpperCase();
+        String t = to.toUpperCase();
+        if (!rates.containsKey(f))
+            throw new IllegalArgumentException("Валюта не определена: " + from);
+        if (!rates.containsKey(t))
+            throw new IllegalArgumentException("Валюта не определена: " + to);
+        return (amount * rates.get(f)) / rates.get(t);
+    }
+
+    /**
+     * Конвертирует в базовую валюту (RUB).
+     * Если валюта не найдена — возвращает исходную сумму (защита от падения).
+     */
+    public double convertToRub(double amount, String from) {
+        Map<String, Double> rates = getRates();
+        Double rate = rates.get(from.toUpperCase());
+        return rate == null ? amount : amount * rate;
+    }
+
+    /**
+     * Курс пары из from в to.
+     */
+    public double getRate(String from, String to) {
+        return convert(1.0, from, to);
+    }
+
+    /**
+     * Читаемое сообщение с курсами для Telegram.
+     */
+    public String getRatesMessage() {
+        Map<String, Double> rates = getRates();
+        if (rates.size() == 1) {
+            return "Ошибка при получении курсов валют. Попробуйте позже.";
         }
-        return "";
+        Map<String, String> names = new LinkedHashMap<>();
+        names.put("USD", "Доллар США");
+        names.put("EUR", "Евро");
+        names.put("CNY", "Китайский юань");
+        StringBuilder message = new StringBuilder();
+        message.append("Курсы ЦБ РФ на ")
+                .append(LocalDate.now().format(dateFormatter))
+                .append(":\n");
+        for (Map.Entry<String, String> entry : names.entrySet()) {
+            Double rate = rates.get(entry.getKey());
+            if (rate != null) {
+                message.append(String.format(Locale.US, "%s (%s): %.2f руб.\n",
+                        entry.getValue(), entry.getKey(), rate));
+            }
+        }
+        return message.toString();
     }
 }

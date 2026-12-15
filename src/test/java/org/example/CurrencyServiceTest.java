@@ -1,80 +1,108 @@
 package org.example;
 
 import org.example.service.CurrencyService;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
-
-import static org.junit.jupiter.api.Assertions.*;
+import java.util.Map;
 
 /**
- * Тесты для CurrencyService.
+ * Проверяют получение курсов, проверку поддерживаемости валюты, конвертацию и формирование сообщения с курсами.
+ * Изолированы от сети за счёт использования StuCb.
  */
 class CurrencyServiceTest {
 
     private CurrencyService service;
 
     /**
-     * Создаёт новый экземпляр CurrencyService перед каждым тестом.
+     * Создаёт сервис с фиксированными курсами.
      */
     @BeforeEach
     void setUp() {
-        service = new CurrencyService();
+        service = new CurrencyService(new StuCb());
     }
 
     /**
-     * Проверяет, что getRatesMessage() никогда не возвращает null.
+     * Проверяет, что getRates() возвращает все валюты заглушки.
      */
     @Test
-    void getRatesMessage_neverReturnsNull() {
-        String result = service.getRatesMessage();
-        assertNotNull(result, "Метод не должен возвращать null");
+    void ratesContainsAllCurrencies() {
+        Map<String, Double> rates = service.getRates();
+        Assertions.assertEquals(1.0, rates.get("RUB"), 0.0001);
+        Assertions.assertEquals(92.5, rates.get("USD"), 0.0001);
+        Assertions.assertEquals(100.1, rates.get("EUR"), 0.0001);
+        Assertions.assertEquals(12.3, rates.get("CNY"), 0.0001);
     }
 
     /**
-     * Проверяет, что getRatesMessage() никогда не возвращает пустую строку.
+     * Проверяет isCurrencySupported() для известных и неизвестной валют.
      */
     @Test
-    void getRatesMessage_neverReturnsEmpty() {
-        String result = service.getRatesMessage();
-        assertFalse(result.isEmpty(), "Метод не должен возвращать пустую строку");
+    void hasCurrencySupported() {
+        Assertions.assertTrue(service.isCurrencySupported("USD"));
+        Assertions.assertTrue(service.isCurrencySupported("rub"));
+        Assertions.assertFalse(service.isCurrencySupported("TBD"));
     }
 
     /**
-     * Проверяет, что при успешном запросе сообщение начинается с заголовка
+     * Проверяет конвертацию USD → RUB.
      */
     @Test
-    void getRatesMessage_startsWithHeader() {
-        String result = service.getRatesMessage();
-        String today = LocalDate.now().format(DateTimeFormatter.ofPattern("dd.MM.yyyy"));
-
-        assertTrue(result.startsWith("Курсы ЦБ РФ на " + today + ":"), "Ожидался заголовок с текущей датой, получено:\n" + result);
+    void convertUsdToRub() {
+        Assertions.assertEquals(925.0, service.convert(10, "USD", "RUB"), 0.001);
     }
 
     /**
-     * Проверяет, что при успешном запросе сообщение содержит коды и названия нужных валют: USD, EUR, CNY.
+     * Проверяет конвертацию RUB → USD.
      */
     @Test
-    void getRatesMessage_containsTargetCurrencies() {
-        String result = service.getRatesMessage();
-
-        assertTrue(result.contains("USD"), "Должен быть USD");
-        assertTrue(result.contains("EUR"), "Должен быть EUR");
-        assertTrue(result.contains("CNY"), "Должен быть CNY");
-        assertTrue(result.contains("Доллар США"), "Должно быть название USD");
-        assertTrue(result.contains("Евро"), "Должно быть название EUR");
-        assertTrue(result.contains("Китайский юань"), "Должно быть название CNY");
+    void convertRubToUsd() {
+        Assertions.assertEquals(0.5, service.convert(46.25, "RUB", "USD"), 0.001);
     }
 
     /**
-     * Проверяет, что при успешном запросе сообщение содержит суффикс «руб.».
+     * Проверяет конвертацию USD → EUR.
      */
     @Test
-    void getRatesMessage_containsRubSuffix() {
-        String result = service.getRatesMessage();
+    void convertUsdToEur() {
+        Assertions.assertEquals(92.4076, service.convert(100, "USD", "EUR"), 0.01);
+    }
 
-        assertTrue(result.contains("руб."), "Курсы должны быть в рублях");
+    /**
+     * Проверяет перевод в RUB для EUR и RUB.
+     */
+    @Test
+    void toRubWorks() {
+        Assertions.assertEquals(500.5, service.convertToRub(5, "EUR"), 0.001);
+        Assertions.assertEquals(300.0, service.convertToRub(300, "RUB"), 0.001);
+    }
+
+    /**
+     * Проверяет, что неизвестная валюта в convertToRub() возвращает исходную сумму.
+     */
+    @Test
+    void toRubUnknownCurrency() {
+        Assertions.assertEquals(123.0, service.convertToRub(123, "TBD"), 0.001);
+    }
+
+    /**
+     * Проверяет курс пары USD → RUB.
+     */
+    @Test
+    void rateUsdToRub() {
+        Assertions.assertEquals(92.5, service.getRate("USD", "RUB"), 0.001);
+    }
+
+    /**
+     * Проверяет, что сообщение с курсами содержит нужные валюты.
+     */
+    @Test
+    void ratesMessageContainsCurrencies() {
+        String result = service.getRatesMessage();
+        Assertions.assertTrue(result.contains("USD"));
+        Assertions.assertTrue(result.contains("EUR"));
+        Assertions.assertTrue(result.contains("CNY"));
+        Assertions.assertTrue(result.contains("руб."));
     }
 }
