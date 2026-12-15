@@ -3,6 +3,7 @@ package org.example.bot;
 import org.example.core.CommandProcessor;
 import org.example.service.CurrencyService;
 import org.example.service.FinanceService;
+import org.example.service.CurrencyService;
 
 import org.telegram.telegrambots.bots.TelegramLongPollingBot;
 import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
@@ -21,17 +22,18 @@ public class TelegramBot extends TelegramLongPollingBot {
         FinanceService financeService = new FinanceService("jdbc:sqlite:finance_bot.db");
         financeService.initialize();
         CurrencyService currencyService = new CurrencyService();
+
         this.commandProcessor = new CommandProcessor(financeService, currencyService);
     }
 
     @Override
     public String getBotUsername() {
-        return System.getenv("BOT_USERNAME");
+        return ("f1rst_java_bot");
     }
 
     @Override
     public String getBotToken() {
-        return System.getenv("BOT_TOKEN");
+        return ("8299465257:AAEbGStiSGhC8koRi8hwgDRfB7fnnhtTFhM");
     }
 
     /**

@@ -4,6 +4,8 @@ import org.example.model.Transaction;
 import org.example.model.TransactionType;
 import org.example.service.CurrencyService;
 import org.example.service.FinanceService;
+import org.example.service.CurrencyService;
+
 
 import java.sql.SQLException;
 import java.util.Arrays;
@@ -16,7 +18,6 @@ import java.util.Map;
 public class CommandProcessor {
     private final FinanceService financeService;
     private final CurrencyService currencyService;
-    private final String BASE_CURRENCY = "RUB";
 
     public CommandProcessor(FinanceService financeService, CurrencyService currencyService) {
         this.financeService = financeService;
