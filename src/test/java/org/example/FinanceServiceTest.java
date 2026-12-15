@@ -20,6 +20,9 @@ class FinanceServiceTest {
     private FinanceService service;
     private final long TEST_USER_ID = 999L;
 
+    /**
+     * Инициализирует тестовое окружение перед запуском каждого тестового метода.
+     */
     @BeforeEach
     void setUp() {
         File dbFile = new File("test_finance.db");
@@ -30,6 +33,9 @@ class FinanceServiceTest {
         service.initialize();
     }
 
+    /**
+     * Очищает тестовое окружение после выполнения каждого тестового метода.
+     */
     @AfterEach
     void tearDown() {
         File dbFile = new File("test_finance.db");
@@ -37,6 +43,11 @@ class FinanceServiceTest {
             System.err.println("Не удалось удалить временную БД: " + dbFile.getAbsolutePath());
     }
 
+    /**
+     * Проверяет корректность добавления и последующего получения списка расходов ({@link TransactionType#EXPENSE}).
+     *
+     * @throws SQLException при возникновении ошибки взаимодействия с базой данных
+     */
     @Test
     void testAddAndGetExpenses() throws SQLException {
         service.addTransaction(new Transaction(TEST_USER_ID, TransactionType.EXPENSE, 150.50, "RUB", "Кофе"));
@@ -54,6 +65,10 @@ class FinanceServiceTest {
         Assertions.assertEquals("Продукты", expenses.get(1).getName());
     }
 
+    /**
+     * Проверяет корректность добавления и последующего получения списка доходов ({@link TransactionType#INCOME}).
+     * @throws SQLException при возникновении ошибки взаимодействия с базой данных
+     */
     @Test
     void testAddAndGetIncomes() throws SQLException {
         service.addTransaction(new Transaction(TEST_USER_ID, TransactionType.INCOME, 10000.0, "RUB", "Зарплата"));
@@ -71,12 +86,21 @@ class FinanceServiceTest {
         Assertions.assertEquals("Фриланс", incomes.get(1).getName());
     }
 
+    /**
+     * Проверяет поведение метода получения транзакций при отсутствии записей в базе данных.
+     * @throws SQLException при возникновении ошибки взаимодействия с базой данных
+     */
     @Test
     void testEmptyList() throws SQLException {
         List<Transaction> expenses = service.getTransaction(TEST_USER_ID, TransactionType.EXPENSE);
         Assertions.assertEquals(0, expenses.size());
     }
 
+    /**
+     * Проверяет удаление существующей транзакции расхода по её порядковому номеру и обработку попытки
+     * удаления несуществующей записи.
+     * @throws SQLException при возникновении ошибки взаимодействия с базой данных
+     */
     @Test
     void testDeleteExpense() throws SQLException {
         service.addTransaction(new Transaction(TEST_USER_ID, TransactionType.EXPENSE, 100.0, "RUB", "Такси"));
@@ -94,6 +118,10 @@ class FinanceServiceTest {
         Assertions.assertFalse(deletedAgain);
     }
 
+    /**
+     * Проверяет редактирование параметров (суммы, валюты и названия) существующей записи о доходе.
+     * @throws SQLException при возникновении ошибки взаимодействия с базой данных
+     */
     @Test
     void testEditIncome() throws SQLException {
         service.addTransaction(new Transaction(TEST_USER_ID, TransactionType.INCOME, 1000.0, "RUB", "Подработка"));
@@ -107,12 +135,20 @@ class FinanceServiceTest {
         Assertions.assertEquals("Премия", incomes.get(0).getName());
     }
 
+    /**
+     * Проверяет попытку редактирования несуществующей записи в базе данных.
+     * @throws SQLException при возникновении ошибки взаимодействия с базой данных
+     */
     @Test
     void testEditNonExistentRecord() throws SQLException {
         boolean edited = service.editTransaction(TEST_USER_ID, TransactionType.EXPENSE, 1, 100.0, "RUB", "Неважно");
         Assertions.assertFalse(edited);
     }
 
+    /**
+     * Проверяет изоляцию финансовых данных между различными пользователями.
+     * @throws SQLException при возникновении ошибки взаимодействия с базой данных
+     */
     @Test
     void testDataIsolationBetweenUsers() throws SQLException {
         long user1 = 1L;
